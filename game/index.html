@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meridian Survey — a space exploration game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>🚀</text></svg>">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #04050f; font-family: "Trebuchet MS", "Segoe UI", sans-serif; color: #e6eeff; }
+  #app { width: 1280px; height: 720px; margin: 0 auto; display: flex; flex-direction: column; }
+  /* ---- HUD bar ---- */
+  #hud { height: 52px; background: #101736; border-bottom: 2px solid #7fd4ff; display: flex; align-items: center; gap: 8px; padding: 0 10px; flex: none; }
+  #title { font-size: 20px; font-weight: bold; color: #7fd4ff; white-space: nowrap; }
+  #resources { display: flex; gap: 4px; flex: 1; flex-wrap: nowrap; overflow: hidden; }
+  .chip { background: #1c2447; border: 1px solid #33406e; border-radius: 12px; padding: 3px 8px; font-size: 13px; white-space: nowrap; }
+  .chip .bar { display: inline-block; width: 54px; height: 6px; background: #1c2447; border-radius: 3px; vertical-align: middle; margin-left: 4px; overflow: hidden; }
+  .chip .bar i { display: block; height: 100%; background: #7fd4ff; }
+  #objective { font-size: 12.5px; color: #b8c4e8; white-space: nowrap; }
+  #help-btn { background: #1c2447; color: #e6eeff; border: 1px solid #33406e; border-radius: 6px; padding: 5px 10px; font-size: 13px; cursor: pointer; }
+  /* ---- middle ---- */
+  #middle { display: flex; flex: 1; min-height: 0; }
+  #map-wrap { position: relative; width: 960px; height: 640px; flex: none; }
+  #game { display: block; width: 960px; height: 640px; background: #04050f; cursor: crosshair; }
+  #side { width: 320px; background: #101736; border-left: 2px solid #7fd4ff; padding: 10px; overflow-y: auto; flex: none; }
+  /* ---- floating panels over the map ---- */
+  .float-panel { position: absolute; top: 8px; left: 8px; width: 300px; background: rgba(16, 23, 54, 0.94); border: 1px solid #7fd4ff; border-radius: 8px; padding: 10px; z-index: 5; }
+  #planet-panel { display: none; }
+  #planet-panel h3, #station-panel h3 { margin: 0 0 6px; font-size: 15px; color: #7fd4ff; }
+  #planet-panel p, #station-panel p { margin: 4px 0; font-size: 13px; }
+  #planet-panel .muted { color: #b8c4e8; font-style: italic; }
+  #scan-btn, #fuel-btn, #repair-btn, #sell-buttons button { background: #7fd4ff; color: #101736; border: none; border-radius: 6px; padding: 7px 12px; font-weight: bold; font-size: 13px; cursor: pointer; margin-top: 6px; font-family: inherit; }
+  #scan-btn:disabled, #fuel-btn:disabled, #repair-btn:disabled, #sell-buttons button:disabled { opacity: 0.45; cursor: default; }
+  #station-panel { display: none; top: auto; bottom: 8px; }
+  #sell-buttons { display: flex; flex-wrap: wrap; gap: 5px; }
+  #sell-buttons button { background: #1c2447; color: #e6eeff; border: 1px solid #33406e; font-weight: normal; }
+  /* ---- toasts, modal, game over ---- */
+  #toasts { position: absolute; left: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 4px; z-index: 4; pointer-events: none; }
+  .toast { background: rgba(16, 23, 54, 0.92); border-left: 3px solid #7fd4ff; padding: 5px 9px; font-size: 12.5px; border-radius: 4px; max-width: 420px; }
+  #event-modal { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 460px; background: #101736; border: 2px solid #7fd4ff; border-radius: 10px; padding: 16px; z-index: 8; box-shadow: 0 8px 32px rgba(0,0,0,0.6); }
+  #event-modal h2 { margin: 0 0 8px; font-size: 18px; color: #7fd4ff; }
+  #event-modal p { font-size: 14px; line-height: 1.5; margin: 0 0 12px; }
+  #event-choices { display: flex; flex-direction: column; gap: 6px; }
+  #event-choices button { background: #1c2447; color: #e6eeff; border: 1px solid #33406e; border-radius: 6px; padding: 8px 10px; font-size: 13px; text-align: left; cursor: pointer; font-family: inherit; }
+  #event-choices button:hover { border-color: #7fd4ff; }
+  #game-over { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; background: #101736; border: 2px solid #f2c94c; border-radius: 10px; padding: 20px; z-index: 9; text-align: center; }
+  #game-over h2 { color: #f2c94c; margin: 0 0 8px; }
+  #restart-btn { background: #7fd4ff; color: #101736; border: none; border-radius: 6px; padding: 9px 18px; font-weight: bold; font-size: 14px; cursor: pointer; margin-top: 10px; }
+  /* ---- side panel ---- */
+  #side h3 { margin: 0 0 6px; font-size: 14px; color: #7fd4ff; }
+  #minimap { display: block; width: 300px; height: 196px; border: 1px solid #33406e; border-radius: 6px; margin-bottom: 10px; }
+  #log-list { font-size: 12.5px; line-height: 1.45; }
+  .log-entry { padding: 4px 6px; border-bottom: 1px solid #1c2447; }
+  .log-time { color: #7d89b3; margin-right: 4px; }
+  .log-good { border-left: 3px solid #8affc1; }
+  .log-warn { border-left: 3px solid #ff8a7a; }
+  .log-disc { border-left: 3px solid #c58cff; font-style: italic; }
+  #help-panel { font-size: 12.5px; line-height: 1.5; color: #c9d4f2; margin-top: 10px; }
+  #help-panel ul { margin: 4px 0; padding-left: 16px; }
+  /* ---- status bar ---- */
+  #status-bar { height: 28px; background: #101736; border-top: 1px solid #33406e; display: flex; align-items: center; padding: 0 10px; font-size: 12.5px; color: #b8c4e8; flex: none; overflow: hidden; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div id="title">🚀 Meridian Survey</div>
+    <div id="resources">
+      <span class="chip" id="res-fuel">⛽ 100/100<span class="bar"><i id="fuel-bar-fill"></i></span></span>
+      <span class="chip" id="res-hull">🛡️ 100<span class="bar"><i id="hull-bar-fill"></i></span></span>
+      <span class="chip" id="res-credits">💳 120 cr</span>
+      <span class="chip" id="res-cargo"></span>
+      <span class="chip" id="res-chart">🗺️ 0/12 systems</span>
+    </div>
+    <span id="objective">Objective: chart 12 systems · Xenocrystals 0/12</span>
+    <button id="help-btn" title="How to play">?</button>
+  </header>
+  <div id="middle">
+    <div id="map-wrap">
+      <canvas id="game" width="960" height="640"></canvas>
+      <div id="planet-panel" class="float-panel">
+        <h3 id="planet-name"></h3>
+        <div id="planet-info"></div>
+        <button id="scan-btn">Scan this planet (E)</button>
+      </div>
+      <div id="station-panel" class="float-panel">
+        <h3 id="station-name"></h3>
+        <button id="fuel-btn">Buy fuel</button>
+        <button id="repair-btn">Repair hull</button>
+        <div id="sell-buttons"></div>
+      </div>
+      <div id="toasts"></div>
+      <div id="event-modal">
+        <h2 id="event-title"></h2>
+        <p id="event-text"></p>
+        <div id="event-choices"></div>
+      </div>
+      <div id="game-over">
+        <h2>The Meridian is mapped</h2>
+        <p id="game-over-text"></p>
+        <p id="game-over-score"></p>
+        <button id="restart-btn">Fly a new survey</button>
+      </div>
+    </div>
+    <aside id="side">
+      <h3>Galaxy chart</h3>
+      <canvas id="minimap" width="300" height="196"></canvas>
+      <h3>Discovery log</h3>
+      <div id="log-list"></div>
+      <div id="help-panel">
+        <h3>How to play</h3>
+        <ul>
+          <li><b>Fly:</b> W thrust, A/D turn, S brake — or click the map and the autopilot flies you there.</li>
+          <li><b>Scan:</b> click a planet, fly close, press E. A scan reveals its yield and one discovery.</li>
+          <li><b>Mine:</b> fly through asteroids to crack them open — slowly, or the hull scrapes.</li>
+          <li><b>Trade:</b> dock at a station to buy fuel, sell cargo and repair.</li>
+          <li><b>Fuel:</b> every burn spends it. Empty tanks mean a rescue tug — for a fee.</li>
+          <li><b>Win:</b> chart all 12 systems and bring home 12 Xenocrystals.</li>
+        </ul>
+        <p>Keys: <b>Space</b> pause · <b>E</b> scan · <b>F</b> salvage · <b>Esc</b> cancel.</p>
+      </div>
+    </aside>
+  </div>
+  <footer id="status-bar"></footer>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
